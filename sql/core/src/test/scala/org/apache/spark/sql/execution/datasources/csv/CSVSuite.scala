@@ -3540,6 +3540,27 @@ abstract class CSVSuite
     }
   }
 
+  test("SPARK-63237: column pruning with a multi-character delimiter and quoted values") {
+    val data =
+      """1||a||next||10
+        |2||"a||b"||next||20
+        |3||c||next||30""".stripMargin
+
+    withSQLConf(SQLConf.CSV_PARSER_COLUMN_PRUNING.key -> "true") {
+      withTempPath { path =>
+        Files.write(path.toPath, data.getBytes(StandardCharsets.UTF_8))
+        val df = spark.read
+          .schema("id INT, s STRING, n STRING, v INT")
+          .option("sep", "||")
+          .csv(path.getCanonicalPath)
+        checkAnswer(
+          df.select("id", "n", "v"),
+          Seq(Row(1, "next", 10), Row(2, "next", 20), Row(3, "next", 30)))
+        checkAnswer(df.selectExpr("sum(v)"), Row(60L))
+      }
+    }
+  }
+
   test("SPARK-46890: CSV fails on a column with default and without enforcing schema") {
     withTable("CarsTable") {
       spark.sql(

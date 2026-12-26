@@ -336,10 +336,13 @@ class CSVOptions(
    * the [[schema]].
    *
    * The column pruning feature can be enabled either via the CSV option `columnPruning` or
-   * in non-multiline mode via initialization of CSV options by the SQL config:
-   * `spark.sql.csv.parser.columnPruning.enabled`.
-   * The feature is disabled in the `multiLine` mode because of the issue:
-   * https://github.com/uniVocity/univocity-parsers/issues/529
+   * via initialization of CSV options by the SQL config:
+   * `spark.sql.csv.parser.columnPruning.enabled`. The SQL config is ignored, and the feature is
+   * disabled by default, in the following cases:
+   *  - in the `multiLine` mode because of the issue:
+   *    https://github.com/uniVocity/univocity-parsers/issues/529
+   *  - when the delimiter has more than one character. Univocity does not recognize a quoted
+   *    value in a skipped column then, and splits it on the delimiters inside the quotes.
    *
    * We disable column pruning when there are any column defaults, instead preferring to reach in
    * each row and then post-process it to substitute the default values after.
@@ -349,7 +352,7 @@ class CSVOptions(
       !schema.exists(_.metadata.contains(EXISTS_DEFAULT_COLUMN_METADATA_KEY))
 
   private val isColumnPruningOptionEnabled: Boolean =
-    getBool(COLUMN_PRUNING, !multiLine && columnPruning)
+    getBool(COLUMN_PRUNING, !multiLine && delimiter.length == 1 && columnPruning)
 
   // This option takes in a column name and specifies that the entire CSV record should be stored
   // as a single VARIANT type column in the table with the given column name.
